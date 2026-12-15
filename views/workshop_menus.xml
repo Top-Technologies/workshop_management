@@ -201,18 +201,6 @@
               action="workshop_warranty_rule_action"
               sequence="29"/>
 
-    <menuitem id="menu_workshop_customer_type"
-              name="Customer Types"
-              parent="menu_workshop_configuration"
-              action="workshop_customer_type_action"
-              sequence="30"/>
-
-    <menuitem id="menu_workshop_labor_rate_rules"
-              name="Labor Rate Rules"
-              parent="menu_workshop_configuration"
-              action="workshop_labor_rate_rule_action"
-              sequence="31"/>
-
     <menuitem id="menu_workshop_settings"
               name="Settings"
               parent="menu_workshop_configuration"
