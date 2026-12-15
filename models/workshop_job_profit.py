@@ -368,6 +368,7 @@ class WorkshopJobOrder(models.Model):
         )
         visits = self.field_visit_ids.filtered(lambda v: v.state != "cancelled")
         actual_travel_hours = sum(visits.mapped("travel_hours"))
+        default_rate = self._workshop_default_labor_rate()
         travel_cost_left = actual_travel_hours * default_rate if actual_travel_hours else None
         for line in field_lines:
             quoted = self._workshop_quoted_for_request_line(line, sol_map)
