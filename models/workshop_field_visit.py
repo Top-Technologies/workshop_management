@@ -98,6 +98,21 @@ class WorkshopFieldVisit(models.Model):
     customer_signature = fields.Binary(string="Customer Signature", copy=False, attachment=True)
     signed_by = fields.Char(string="Signed By")
     notes = fields.Html(string="Visit Notes")
+    per_diem_id = fields.Many2one(
+        comodel_name="workshop.per.diem.request",
+        string="Per Diem Request",
+        copy=False,
+        readonly=True,
+    )
+    per_diem_line_ids = fields.One2many(
+        related="per_diem_id.line_ids",
+        string="Per Diem Charges",
+        readonly=False,
+    )
+    per_diem_state = fields.Selection(
+        related="per_diem_id.state",
+        string="Per Diem Status",
+    )
     state = fields.Selection(
         selection=[
             ("draft", "Draft"),
@@ -148,7 +163,44 @@ class WorkshopFieldVisit(models.Model):
                 vals["name"] = self.env["ir.sequence"].next_by_code(
                     "workshop.field.visit"
                 ) or "New"
-        return super().create(vals_list)
+        visits = super().create(vals_list)
+        visits.filtered("scheduled_start")._ensure_per_diem_request()
+        return visits
+
+    def write(self, vals):
+        res = super().write(vals)
+        if "scheduled_start" in vals or vals.get("state") == "scheduled":
+            self._ensure_per_diem_request()
+        return res
+
+    def _ensure_per_diem_request(self):
+        """Create the per diem request from the visit schedule date."""
+        charge_types = [
+            ("accommodation", _("Accommodation")),
+            ("food", _("Food")),
+            ("transport", _("Transport")),
+            ("fuel", _("Fuel")),
+            ("other", _("Others")),
+        ]
+        PerDiem = self.env["workshop.per.diem.request"]
+        for visit in self:
+            if not visit.scheduled_start or visit.per_diem_id:
+                continue
+            request = PerDiem.sudo().create({
+                "field_visit_id": visit.id,
+                "line_ids": [
+                    (0, 0, {"charge_type": key, "description": label})
+                    for key, label in charge_types
+                ],
+            })
+            visit.per_diem_id = request.id
+
+    def action_bill_per_diem(self):
+        self.ensure_one()
+        self._ensure_per_diem_request()
+        if not self.per_diem_id:
+            raise UserError(_("Set a scheduled start before billing the per diem."))
+        return self.per_diem_id.action_add_to_sale_order()
 
     def action_schedule(self):
         self._ensure_field_job()
@@ -158,6 +210,7 @@ class WorkshopFieldVisit(models.Model):
             if not visit.technician_id:
                 raise UserError(_("Assign a technician before scheduling the visit."))
             visit.state = "scheduled"
+        self._ensure_per_diem_request()
 
     def action_start_travel(self):
         self._ensure_field_job()

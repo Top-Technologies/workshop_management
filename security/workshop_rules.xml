@@ -196,6 +196,139 @@
             <field name="domain_force">['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]</field>
         </record>
 
+        <record id="rule_job_order_admin" model="ir.rule">
+            <field name="name">Job Order: Administrator – All</field>
+            <field name="model_id" ref="model_workshop_job_order"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+            <field name="groups" eval="[(4, ref('group_workshop_admin'))]"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_unlink" eval="True"/>
+        </record>
+
+        <record id="rule_work_order_admin" model="ir.rule">
+            <field name="name">Work Order: Administrator – All</field>
+            <field name="model_id" ref="model_workshop_work_order"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+            <field name="groups" eval="[(4, ref('group_workshop_admin'))]"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_unlink" eval="True"/>
+        </record>
+
+        <record id="rule_workshop_request_admin" model="ir.rule">
+            <field name="name">Workshop Request: Administrator – All</field>
+            <field name="model_id" ref="model_workshop_request"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+            <field name="groups" eval="[(4, ref('group_workshop_admin'))]"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_unlink" eval="True"/>
+        </record>
+
+        <record id="rule_field_visit_admin" model="ir.rule">
+            <field name="name">Field Visit: Administrator – All</field>
+            <field name="model_id" ref="model_workshop_field_visit"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+            <field name="groups" eval="[(4, ref('group_workshop_admin'))]"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_unlink" eval="True"/>
+        </record>
+
+        <record id="rule_workshop_expense_admin" model="ir.rule">
+            <field name="name">Field Expense: Administrator – All</field>
+            <field name="model_id" ref="model_workshop_expense"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+            <field name="groups" eval="[(4, ref('group_workshop_admin'))]"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_unlink" eval="True"/>
+        </record>
+
+        <record id="rule_per_diem_technician" model="ir.rule">
+            <field name="name">Per Diem: Technician – Own Visit</field>
+            <field name="model_id" ref="model_workshop_per_diem_request"/>
+            <field name="domain_force">['|', ('field_visit_id.user_id', '=', user.id), ('field_visit_id.technician_id.user_id', '=', user.id)]</field>
+            <field name="groups" eval="[(4, ref('group_workshop_technician'))]"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_unlink" eval="False"/>
+        </record>
+
+        <record id="rule_per_diem_supervisor" model="ir.rule">
+            <field name="name">Per Diem: Supervisor – All</field>
+            <field name="model_id" ref="model_workshop_per_diem_request"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+            <field name="groups" eval="[(4, ref('group_workshop_supervisor'))]"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_unlink" eval="True"/>
+        </record>
+
+        <record id="rule_per_diem_admin" model="ir.rule">
+            <field name="name">Per Diem: Administrator – All</field>
+            <field name="model_id" ref="model_workshop_per_diem_request"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+            <field name="groups" eval="[(4, ref('group_workshop_admin'))]"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_unlink" eval="True"/>
+        </record>
+
+        <record id="rule_per_diem_company" model="ir.rule">
+            <field name="name">Per Diem: Multi-Company</field>
+            <field name="model_id" ref="model_workshop_per_diem_request"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+
+        <record id="rule_per_diem_line_technician" model="ir.rule">
+            <field name="name">Per Diem Line: Technician – Own Visit</field>
+            <field name="model_id" ref="model_workshop_per_diem_line"/>
+            <field name="domain_force">['|', ('request_id.field_visit_id.user_id', '=', user.id), ('request_id.field_visit_id.technician_id.user_id', '=', user.id)]</field>
+            <field name="groups" eval="[(4, ref('group_workshop_technician'))]"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_unlink" eval="False"/>
+        </record>
+
+        <record id="rule_per_diem_line_supervisor" model="ir.rule">
+            <field name="name">Per Diem Line: Supervisor – All</field>
+            <field name="model_id" ref="model_workshop_per_diem_line"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+            <field name="groups" eval="[(4, ref('group_workshop_supervisor'))]"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_unlink" eval="True"/>
+        </record>
+
+        <record id="rule_per_diem_line_admin" model="ir.rule">
+            <field name="name">Per Diem Line: Administrator – All</field>
+            <field name="model_id" ref="model_workshop_per_diem_line"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+            <field name="groups" eval="[(4, ref('group_workshop_admin'))]"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_unlink" eval="True"/>
+        </record>
+
+        <record id="rule_external_job_company" model="ir.rule">
+            <field name="name">External Job: Multi-Company</field>
+            <field name="model_id" ref="model_workshop_external_job"/>
+            <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        </record>
+
         <record id="rule_workshop_labor_rate_rule_company" model="ir.rule">
             <field name="name">Labor Rate Rule: Multi-Company</field>
             <field name="model_id" ref="model_workshop_labor_rate_rule"/>

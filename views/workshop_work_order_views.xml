@@ -204,6 +204,7 @@
                             <field name="spare_request_ids" readonly="1">
                                 <list>
                                     <field name="name"/>
+                                    <field name="request_type"/>
                                     <field name="requested_by"/>
                                     <field name="state" widget="badge"/>
                                 </list>

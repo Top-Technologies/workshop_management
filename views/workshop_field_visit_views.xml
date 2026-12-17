@@ -48,6 +48,8 @@
                 <header>
                     <button name="action_schedule" string="Schedule" type="object" class="btn-primary"
                             invisible="state != 'draft'"/>
+                    <button name="action_bill_per_diem" string="Add Per Diem to Sales Order" type="object"
+                            class="btn-primary" invisible="not per_diem_id"/>
                     <button name="action_start_travel" string="Start Travel" type="object" class="btn-info"
                             invisible="state not in ['draft', 'scheduled']"/>
                     <button name="action_check_in" string="Check In" type="object" class="btn-success"
@@ -118,6 +120,26 @@
                         <field name="customer_signature" widget="signature"/>
                     </group>
                     <notebook>
+                        <page string="Per Diem Request" name="per_diem">
+                            <field name="per_diem_id" invisible="1"/>
+                            <field name="per_diem_state" invisible="1"/>
+                            <p class="text-muted" invisible="per_diem_id">
+                                Set Scheduled Start. The per diem request is created from that date
+                                with accommodation, food, transport, fuel, and others.
+                            </p>
+                            <p class="text-muted" invisible="not per_diem_id">
+                                Enter the amounts, then use Add Per Diem to Sales Order.
+                                Those amounts are invoiced on the job sales order.
+                            </p>
+                            <field name="per_diem_line_ids" invisible="not per_diem_id">
+                                <list editable="bottom" create="false" delete="false">
+                                    <field name="charge_type" readonly="1"/>
+                                    <field name="description"/>
+                                    <field name="amount"/>
+                                    <field name="currency_id" column_invisible="1"/>
+                                </list>
+                            </field>
+                        </page>
                         <page string="Visit Notes">
                             <field name="notes"/>
                         </page>

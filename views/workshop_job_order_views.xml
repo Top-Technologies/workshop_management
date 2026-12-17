@@ -202,6 +202,10 @@
                                 invisible="spare_request_count == 0">
                             <field name="spare_request_count" widget="statinfo" string="Spare Requests"/>
                         </button>
+                        <button name="action_view_consumable_requests" type="object" class="oe_stat_button" icon="fa-tint"
+                                invisible="consumable_request_count == 0">
+                            <field name="consumable_request_count" widget="statinfo" string="Consumables"/>
+                        </button>
                         <button name="action_view_expenses" type="object" class="oe_stat_button" icon="fa-money"
                                 invisible="expense_count == 0">
                             <field name="expense_count" widget="statinfo" string="Expenses"/>
@@ -321,13 +325,52 @@
                             </field>
                         </page>
                         <page string="Spare Requests" name="spare_requests">
-                            <field name="spare_request_ids" readonly="1">
+                            <field name="spare_part_request_ids" readonly="1" context="{'default_request_type': 'spare'}">
                                 <list>
                                     <field name="name"/>
-                                    <field name="work_order_id"/>
+                                    <field name="partner_id"/>
+                                    <field name="equipment_id"/>
+                                    <field name="plate_number"/>
                                     <field name="requested_by"/>
                                     <field name="has_shortage"/>
                                     <field name="state" widget="badge"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Consumable Requests" name="consumable_requests">
+                            <field name="consumable_request_ids" readonly="1" context="{'default_request_type': 'consumable'}">
+                                <list>
+                                    <field name="name"/>
+                                    <field name="partner_id"/>
+                                    <field name="equipment_id"/>
+                                    <field name="plate_number"/>
+                                    <field name="requested_by"/>
+                                    <field name="state" widget="badge"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="External Job / Outsourcing (Vendor Bills)" name="external_jobs">
+                            <p class="text-muted">
+                                Record work sent to an outside vendor. Create Purchase and Bill
+                                confirms a purchase order and a draft vendor bill on this job.
+                                Post the bill in Accounting to include it in the job cost.
+                            </p>
+                            <field name="external_job_ids">
+                                <list editable="bottom">
+                                    <field name="name" readonly="1"/>
+                                    <field name="partner_id"/>
+                                    <field name="description"/>
+                                    <field name="quantity"/>
+                                    <field name="price_unit"/>
+                                    <field name="currency_id" column_invisible="1"/>
+                                    <field name="purchase_order_id" readonly="1"/>
+                                    <field name="bill_id" readonly="1"/>
+                                    <field name="state" widget="badge" readonly="1"/>
+                                    <button name="action_create_purchase_and_bill" type="object"
+                                            string="Create Purchase and Bill"
+                                            icon="fa-shopping-cart"
+                                            invisible="state != 'draft'"
+                                            groups="workshop_management.group_workshop_supervisor"/>
                                 </list>
                             </field>
                         </page>

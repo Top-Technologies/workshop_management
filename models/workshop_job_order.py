@@ -178,12 +178,29 @@ class WorkshopJobOrder(models.Model):
     spare_request_ids = fields.One2many(
         comodel_name="workshop.spare.request",
         inverse_name="job_order_id",
-        string="Spare Requests",
+        string="Spare and Consumable Requests",
+    )
+    spare_part_request_ids = fields.One2many(
+        comodel_name="workshop.spare.request",
+        inverse_name="job_order_id",
+        string="Spare Part Requests",
+        domain=[("request_type", "=", "spare")],
+    )
+    consumable_request_ids = fields.One2many(
+        comodel_name="workshop.spare.request",
+        inverse_name="job_order_id",
+        string="Consumable Requests",
+        domain=[("request_type", "=", "consumable")],
     )
     expense_ids = fields.One2many(
         comodel_name="workshop.expense",
         inverse_name="job_order_id",
         string="Field Expenses",
+    )
+    external_job_ids = fields.One2many(
+        comodel_name="workshop.external.job",
+        inverse_name="job_order_id",
+        string="External Jobs",
     )
     quality_inspection_ids = fields.One2many(
         comodel_name="workshop.quality.inspection",
@@ -385,6 +402,10 @@ class WorkshopJobOrder(models.Model):
     )
     spare_request_count = fields.Integer(
         string="# Spare Requests",
+        compute="_compute_counts",
+    )
+    consumable_request_count = fields.Integer(
+        string="# Consumable Requests",
         compute="_compute_counts",
     )
     expense_count = fields.Integer(
@@ -631,6 +652,7 @@ class WorkshopJobOrder(models.Model):
         "work_order_ids",
         "field_visit_ids",
         "spare_request_ids",
+        "spare_request_ids.request_type",
         "expense_ids",
         "quality_inspection_ids",
         "purchase_order_ids",
@@ -641,7 +663,12 @@ class WorkshopJobOrder(models.Model):
         for rec in self:
             rec.work_order_count = len(rec.work_order_ids)
             rec.field_visit_count = len(rec.field_visit_ids)
-            rec.spare_request_count = len(rec.spare_request_ids)
+            rec.spare_request_count = len(
+                rec.spare_request_ids.filtered(lambda request: request.request_type != "consumable")
+            )
+            rec.consumable_request_count = len(
+                rec.spare_request_ids.filtered(lambda request: request.request_type == "consumable")
+            )
             rec.expense_count = len(rec.expense_ids)
             rec.quality_inspection_count = len(rec.quality_inspection_ids)
             rec.purchase_order_count = len(rec.purchase_order_ids)
@@ -1100,8 +1127,25 @@ class WorkshopJobOrder(models.Model):
             "name": _("Spare Parts Requests"),
             "res_model": "workshop.spare.request",
             "view_mode": "list,form",
-            "domain": [("job_order_id", "=", self.id)],
-            "context": {"default_job_order_id": self.id},
+            "domain": [("job_order_id", "=", self.id), ("request_type", "=", "spare")],
+            "context": {
+                "default_job_order_id": self.id,
+                "default_request_type": "spare",
+            },
+        }
+
+    def action_view_consumable_requests(self):
+        self.ensure_one()
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Consumable Requests"),
+            "res_model": "workshop.spare.request",
+            "view_mode": "list,form",
+            "domain": [("job_order_id", "=", self.id), ("request_type", "=", "consumable")],
+            "context": {
+                "default_job_order_id": self.id,
+                "default_request_type": "consumable",
+            },
         }
 
     def action_view_expenses(self):

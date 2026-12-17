@@ -38,6 +38,14 @@
             <field name="company_id" eval="False"/>
         </record>
 
+        <record id="seq_workshop_consumable_request" model="ir.sequence">
+            <field name="name">Consumable Request</field>
+            <field name="code">workshop.consumable.request</field>
+            <field name="prefix">CON-</field>
+            <field name="padding">5</field>
+            <field name="company_id" eval="False"/>
+        </record>
+
         <!-- Quality Inspection Sequence: QI-00001 -->
         <record id="seq_workshop_quality_inspection" model="ir.sequence">
             <field name="name">Quality Inspection</field>
@@ -62,6 +70,22 @@
             <field name="name">Workshop Service Warranty</field>
             <field name="code">workshop.warranty</field>
             <field name="prefix">WAR-</field>
+            <field name="padding">5</field>
+            <field name="company_id" eval="False"/>
+        </record>
+
+        <record id="seq_workshop_per_diem" model="ir.sequence">
+            <field name="name">Workshop Per Diem Request</field>
+            <field name="code">workshop.per.diem.request</field>
+            <field name="prefix">PD-</field>
+            <field name="padding">5</field>
+            <field name="company_id" eval="False"/>
+        </record>
+
+        <record id="seq_workshop_external_job" model="ir.sequence">
+            <field name="name">Workshop External Job</field>
+            <field name="code">workshop.external.job</field>
+            <field name="prefix">EXT-</field>
             <field name="padding">5</field>
             <field name="company_id" eval="False"/>
         </record>
