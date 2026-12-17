@@ -58,11 +58,25 @@
               sequence="35"
               groups="workshop_management.group_workshop_technician"/>
 
+    <menuitem id="menu_workshop_per_diem"
+              name="Per Diem Requests"
+              parent="menu_workshop_operations"
+              action="workshop_per_diem_action"
+              sequence="36"
+              groups="workshop_management.group_workshop_technician"/>
+
     <menuitem id="menu_workshop_spare_request"
               name="Spare Parts Requests"
               parent="menu_workshop_operations"
               action="workshop_spare_request_action"
               sequence="40"
+              groups="workshop_management.group_workshop_technician,workshop_management.group_workshop_store"/>
+
+    <menuitem id="menu_workshop_consumable_request"
+              name="Consumable Requests"
+              parent="menu_workshop_operations"
+              action="workshop_consumable_request_action"
+              sequence="41"
               groups="workshop_management.group_workshop_technician,workshop_management.group_workshop_store"/>
 
     <menuitem id="menu_workshop_expense"

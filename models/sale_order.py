@@ -221,6 +221,22 @@ class SaleOrderLine(models.Model):
         copy=False,
         index=True,
     )
+    workshop_per_diem_line_id = fields.Many2one(
+        comodel_name="workshop.per.diem.line",
+        string="Per Diem Line",
+        ondelete="set null",
+        copy=False,
+        index=True,
+        help="Set when this sales line was added from a field-visit per diem request.",
+    )
+    workshop_spare_line_id = fields.Many2one(
+        comodel_name="workshop.spare.request.line",
+        string="Spare Request Line",
+        ondelete="set null",
+        copy=False,
+        index=True,
+        help="Set when this sales line was added or updated from an issued spare request.",
+    )
 
     @api.onchange("workshop_coverage")
     def _onchange_workshop_coverage(self):

@@ -52,7 +52,16 @@
         <record id="group_workshop_store" model="res.groups">
             <field name="name">Store / Inventory User</field>
             <field name="privilege_id" ref="privilege_workshop"/>
+            <field name="sequence">40</field>
             <field name="comment">Spare Parts Request approval &amp; inventory issue.</field>
+        </record>
+
+        <record id="group_workshop_admin" model="res.groups">
+            <field name="name">Administrator</field>
+            <field name="privilege_id" ref="privilege_workshop"/>
+            <field name="sequence">50</field>
+            <field name="implied_ids" eval="[(4, ref('group_workshop_manager')), (4, ref('group_workshop_store')), (4, ref('group_workshop_receptionist'))]"/>
+            <field name="comment">Full workshop access: reception, shop floor, supervision, store, approvals, and configuration.</field>
         </record>
 
     </data>

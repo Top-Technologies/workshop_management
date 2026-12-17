@@ -1,3 +1,5 @@
+from markupsafe import Markup, escape
+
 from odoo import api, fields, models, _
 from odoo.exceptions import UserError
 from odoo.tools.float_utils import float_compare
@@ -46,10 +48,47 @@ class WorkshopSpareRequest(models.Model):
         ondelete="set null",
         index=True,
     )
+    partner_id = fields.Many2one(
+        comodel_name="res.partner",
+        string="Customer",
+        related="job_order_id.partner_id",
+        store=True,
+        readonly=True,
+    )
+    equipment_id = fields.Many2one(
+        comodel_name="workshop.equipment",
+        string="Vehicle / Machinery",
+        related="job_order_id.equipment_id",
+        store=True,
+        readonly=True,
+    )
+    equipment_model = fields.Char(
+        string="Model",
+        related="equipment_id.model",
+        store=True,
+        readonly=True,
+    )
+    plate_number = fields.Char(
+        string="Plate Number",
+        related="equipment_id.plate_number",
+        store=True,
+        readonly=True,
+    )
+    request_type = fields.Selection(
+        selection=[
+            ("spare", "Spare Part"),
+            ("consumable", "Consumable"),
+        ],
+        string="Request Type",
+        required=True,
+        default="spare",
+        index=True,
+        tracking=True,
+    )
     line_ids = fields.One2many(
         comodel_name="workshop.spare.request.line",
         inverse_name="spare_request_id",
-        string="Requested Spare Parts",
+        string="Requested Items",
     )
     state = fields.Selection(
         selection=[
@@ -127,11 +166,25 @@ class WorkshopSpareRequest(models.Model):
         compute="_compute_flagged_return_count",
     )
 
-    @api.depends("line_ids.qty_available", "line_ids.qty_requested")
+    def _stocked_lines(self):
+        """Lines whose product tracks inventory. Consumables skip the warehouse."""
+        self.ensure_one()
+        return self.line_ids.filtered(lambda line: line.product_id.is_storable)
+
+    def _short_stocked_lines(self):
+        self.ensure_one()
+        return self._stocked_lines().filtered(
+            lambda line: float_compare(
+                line.qty_available, line.qty_requested, precision_digits=2
+            ) < 0
+        )
+
+    @api.depends("line_ids.qty_available", "line_ids.qty_requested", "line_ids.is_storable")
     def _compute_has_shortage(self):
         for rec in self:
             rec.has_shortage = any(
-                float_compare(line.qty_available, line.qty_requested, precision_digits=2) < 0
+                line.is_storable
+                and float_compare(line.qty_available, line.qty_requested, precision_digits=2) < 0
                 for line in rec.line_ids
             )
 
@@ -144,9 +197,12 @@ class WorkshopSpareRequest(models.Model):
     def create(self, vals_list):
         for vals in vals_list:
             if vals.get("name", "New") == "New":
-                vals["name"] = self.env["ir.sequence"].next_by_code(
-                    "workshop.spare.part.request"
-                ) or "New"
+                code = (
+                    "workshop.consumable.request"
+                    if vals.get("request_type") == "consumable"
+                    else "workshop.spare.part.request"
+                )
+                vals["name"] = self.env["ir.sequence"].next_by_code(code) or "New"
         return super().create(vals_list)
 
     def _workshop_store_notify_users(self):
@@ -206,10 +262,10 @@ class WorkshopSpareRequest(models.Model):
                 )
 
     def action_store_approve(self):
-        """Store approves: create picking, or purchase RFQ if shortage."""
+        """Store approves tracked parts from stock, and consumables without a picking."""
         for rec in self:
             rec.line_ids._refresh_availability()
-            if rec.has_shortage:
+            if rec._short_stocked_lines():
                 po = rec._create_purchase_requisition()
                 rec.write({
                     "state": "waiting_purchase",
@@ -220,7 +276,12 @@ class WorkshopSpareRequest(models.Model):
                 ) % (po.name if po else _("(failed)")))
             else:
                 rec.write({"state": "store_approved"})
-                rec._create_stock_picking()
+                if rec._stocked_lines():
+                    rec._create_stock_picking()
+                else:
+                    rec.message_post(body=_(
+                        "Consumable request approved. Confirm Issue to put the quantities on the sales order."
+                    ))
             rec.activity_ids.action_feedback(feedback=_("Processed by store"))
 
     def action_confirm_after_purchase(self):
@@ -229,32 +290,44 @@ class WorkshopSpareRequest(models.Model):
             if rec.state != "waiting_purchase":
                 continue
             rec.line_ids._refresh_availability()
-            still_short = rec.line_ids.filtered(
-                lambda l: float_compare(l.qty_available, l.qty_requested, precision_digits=2) < 0
-            )
+            still_short = rec._short_stocked_lines()
             if still_short:
                 raise UserError(_(
                     "Stock still insufficient for: %s"
                 ) % ", ".join(still_short.mapped("product_id.display_name")))
             rec.write({"state": "store_approved"})
-            rec._create_stock_picking()
+            if rec._stocked_lines():
+                rec._create_stock_picking()
 
     def action_issue(self):
-        """Validate picking and mark parts as issued."""
+        """Validate the stock picking for tracked parts, then bill every issued line."""
         for rec in self:
-            if not rec.picking_id:
+            stocked = rec._stocked_lines()
+            picking = rec.sudo().picking_id
+            if stocked and not picking:
                 raise UserError(_("No stock picking linked to this request."))
-            rec._workshop_validate_picking(rec.picking_id)
+            if picking:
+                rec._workshop_validate_picking(picking)
             for line in rec.line_ids:
                 line.qty_issued = line.qty_requested
             rec.write({"state": "issued"})
             rec._maybe_resume_job_order()
+            rec._sync_job_parts_to_sale_order()
 
     def action_open_flag_return_wizard(self):
         """Technician flags unused, non-fitting, or defective issued parts."""
         self.ensure_one()
         if self.state not in ("issued", "return_flagged", "partially_returned"):
             raise UserError(_("Parts must be issued before they can be flagged for return."))
+        stocked = self.line_ids.filtered(lambda line: line.product_id.is_storable)
+        if not any(
+            float_compare(line._qty_remaining_on_job(), 0.0, precision_digits=2) > 0
+            for line in stocked
+        ):
+            raise UserError(_(
+                "No tracked spare parts remain to flag. "
+                "Consumables stay on the job and on the sales order."
+            ))
         return {
             "type": "ir.actions.act_window",
             "name": _("Flag Parts for Return"),
@@ -298,27 +371,30 @@ class WorkshopSpareRequest(models.Model):
         return created
 
     def action_return_unused(self):
-        """Store shortcut: restock leftover issued qty as unused."""
-        for rec in self:
-            if rec.state not in ("issued", "return_flagged", "partially_returned"):
-                raise UserError(_("Returns are only allowed after parts have been issued."))
-            vals_list = []
-            for line in rec.line_ids:
-                remaining = line._qty_remaining_on_job()
-                if float_compare(remaining, 0.0, precision_digits=2) <= 0:
-                    continue
-                vals_list.append({
-                    "spare_line_id": line.id,
-                    "qty": remaining,
-                    "reason": "unused",
-                    "disposition": "restock",
-                    "request_replacement": False,
-                    "notes": _("Unused leftover returned by store."),
-                })
-            if not vals_list:
-                raise UserError(_("No remaining quantity available to return."))
-            rec.action_flag_returns(vals_list)
-            rec.action_process_flagged_returns()
+        """Open a confirmation dialog before restocking leftover issued parts."""
+        self.ensure_one()
+        if self.state not in ("issued", "return_flagged", "partially_returned"):
+            raise UserError(_("Returns are only allowed after parts have been issued."))
+        stocked = self.line_ids.filtered(lambda line: line.product_id.is_storable)
+        if not any(
+            float_compare(line._qty_remaining_on_job(), 0.0, precision_digits=2) > 0
+            for line in stocked
+        ):
+            raise UserError(_(
+                "No tracked spare parts remain to return. "
+                "Consumables stay on the job and on the sales order."
+            ))
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Return Unused Parts"),
+            "res_model": "workshop.spare.return.wizard",
+            "view_mode": "form",
+            "target": "new",
+            "context": {
+                "default_spare_request_id": self.id,
+                "default_return_mode": "unused",
+            },
+        }
 
     def action_process_flagged_returns(self):
         """Store processes flagged lines: restock, scrap, vendor return, replacement."""
@@ -326,16 +402,25 @@ class WorkshopSpareRequest(models.Model):
             pending = rec.return_ids.filtered(lambda r: r.state == "flagged")
             if not pending:
                 raise UserError(_("No flagged returns waiting for store processing."))
-            rec._process_returns(pending.filtered(lambda r: r.disposition == "restock"), "restock")
-            rec._process_returns(pending.filtered(lambda r: r.disposition == "scrap"), "scrap")
-            rec._process_returns(pending.filtered(lambda r: r.disposition == "vendor_return"), "vendor_return")
-            rec._create_replacement_request(pending.filtered(
-                lambda r: r.state == "done" and r.request_replacement
-            ))
-            rec.activity_ids.filtered(
-                lambda a: a.summary and "return" in (a.summary or "").lower()
-            ).action_feedback(feedback=_("Returns processed"))
-            rec._sync_state_after_returns()
+            rec._process_specific_returns(pending)
+
+    def _process_specific_returns(self, returns):
+        """Restock, scrap, or vendor-return the given flagged lines, then fix the sales order."""
+        self.ensure_one()
+        returns = returns.filtered(lambda r: r.state == "flagged" and r.spare_request_id == self)
+        if not returns:
+            raise UserError(_("No flagged returns waiting for store processing."))
+        self._process_returns(returns.filtered(lambda r: r.disposition == "restock"), "restock")
+        self._process_returns(returns.filtered(lambda r: r.disposition == "scrap"), "scrap")
+        self._process_returns(returns.filtered(lambda r: r.disposition == "vendor_return"), "vendor_return")
+        self._create_replacement_request(returns.filtered(
+            lambda r: r.state == "done" and r.request_replacement
+        ))
+        self.activity_ids.filtered(
+            lambda a: a.summary and "return" in (a.summary or "").lower()
+        ).action_feedback(feedback=_("Returns processed"))
+        self._sync_state_after_returns()
+        self._sync_job_parts_to_sale_order()
 
     def _process_returns(self, returns, disposition):
         self.ensure_one()
@@ -376,6 +461,7 @@ class WorkshopSpareRequest(models.Model):
         replacement = self.create({
             "job_order_id": self.job_order_id.id,
             "work_order_id": self.work_order_id.id if self.work_order_id else False,
+            "request_type": self.request_type,
             "origin_request_id": self.id,
             "notes": _("Replacement for %s (%s).") % (
                 self.name,
@@ -429,11 +515,11 @@ class WorkshopSpareRequest(models.Model):
 
     def _disposition_location(self, disposition):
         self.ensure_one()
-        Location = self.env["stock.location"]
+        Location = self._inventory_env()["stock.location"]
         company_domain = [("company_id", "in", [self.company_id.id, False])]
         if disposition == "restock":
-            if self.picking_id:
-                return self.picking_id.location_id
+            if self.sudo().picking_id:
+                return self.sudo().picking_id.location_id
             return Location.search(
                 [("usage", "=", "internal")] + company_domain, limit=1
             )
@@ -452,16 +538,16 @@ class WorkshopSpareRequest(models.Model):
 
     def _create_disposition_picking(self, returns, dest, disposition):
         self.ensure_one()
-        src = self.picking_id.location_dest_id
+        src = self.sudo().picking_id.location_dest_id
         picking_type = self._get_issue_picking_type()
         if not picking_type or not src or not dest:
-            return self.env["stock.picking"]
+            return self._inventory_env()["stock.picking"]
         origin_label = {
             "restock": _("Restock %s"),
             "scrap": _("Scrap %s"),
             "vendor_return": _("Vendor return %s"),
         }.get(disposition, _("Return %s"))
-        picking = self.env["stock.picking"].create({
+        picking = self._inventory_env()["stock.picking"].create({
             "picking_type_id": picking_type.id,
             "location_id": src.id,
             "location_dest_id": dest.id,
@@ -470,7 +556,7 @@ class WorkshopSpareRequest(models.Model):
             "company_id": self.company_id.id,
         })
         for ret in returns:
-            self.env["stock.move"].create({
+            self._inventory_env()["stock.move"].create({
                 "product_id": ret.spare_line_id.product_id.id,
                 "product_uom_qty": ret.qty,
                 "product_uom": ret.spare_line_id.product_uom_id.id,
@@ -484,6 +570,7 @@ class WorkshopSpareRequest(models.Model):
     def _workshop_validate_picking(self, picking):
         if not picking:
             return picking
+        picking = picking.sudo()
         if picking.state == "draft":
             picking.action_confirm()
         if picking.state == "confirmed":
@@ -524,14 +611,182 @@ class WorkshopSpareRequest(models.Model):
             if not pending:
                 jo.write({"state": "in_progress"})
 
+    def _inventory_env(self):
+        """Store users update stock, purchasing, and the sales order without those app rights."""
+        return self.env(su=True)
+
+    def _sync_job_parts_to_sale_order(self):
+        """Put net issued spare quantities on the job's sales order so they can be invoiced."""
+        for job in self.mapped("job_order_id"):
+            requests = self.filtered(lambda r: r.job_order_id == job)
+            so = job.sudo().sale_order_id
+            if not so or so.state == "cancel":
+                requests.message_post(body=_(
+                    "Issued parts were not added to a sales order because job %s "
+                    "has no open sales order."
+                ) % job.display_name)
+                continue
+            notes = requests._sync_one_job_parts(job, so)
+            if notes:
+                body = Markup("<br/>").join(escape(note) for note in notes)
+            else:
+                body = _(
+                    "Issued quantities are already on sales order %s."
+                ) % so.display_name
+            requests.message_post(body=body)
+            so.sudo().message_post(body=body)
+
+    def _sync_one_job_parts(self, job, so):
+        """Align quotation lines and spare-issued lines with what is still on the job.
+
+        A product already quoted is not added again. Only the issued quantity
+        above that quote is added. Returns reduce the invoiceable quantity to
+        what remains on the job.
+        """
+        issued_lines = job.spare_request_ids.line_ids.filtered(
+            lambda line: line.product_id
+            and float_compare(line.qty_issued, 0.0, precision_digits=2) > 0
+        )
+        if not issued_lines:
+            return []
+        so = so.sudo()
+        was_locked = bool(so.locked)
+        if was_locked:
+            so.locked = False
+        notes = []
+        try:
+            for product in issued_lines.product_id:
+                product_lines = issued_lines.filtered(
+                    lambda line: line.product_id == product
+                ).sorted("id")
+                notes.extend(self._sync_product_qty_to_sale_order(so, product, product_lines))
+        finally:
+            if was_locked:
+                so.locked = True
+        return notes
+
+    def _sync_product_qty_to_sale_order(self, so, product, spare_lines):
+        quote_lines = so.order_line.filtered(
+            lambda line: not line.display_type
+            and line.product_id == product
+            and not line.workshop_spare_line_id
+        )
+        quote_qty = sum(quote_lines.mapped("product_uom_qty"))
+        total_net = 0.0
+        total_returned = 0.0
+        nets = []
+        for line in spare_lines:
+            net = max((line.qty_issued or 0.0) - (line.qty_returned or 0.0), 0.0)
+            nets.append((line, net))
+            total_net += net
+            total_returned += line.qty_returned or 0.0
+
+        notes = []
+        if float_compare(total_returned, 0.0, precision_digits=2) > 0 and float_compare(quote_qty, total_net, precision_digits=2) > 0:
+            reduced = self._reduce_quote_lines(quote_lines, total_net)
+            if reduced:
+                notes.append(_(
+                    "%(product)s quotation quantity reduced to %(qty)s after unused or returned parts."
+                ) % {"product": product.display_name, "qty": total_net})
+            quote_qty = sum(
+                so.order_line.filtered(
+                    lambda line: not line.display_type
+                    and line.product_id == product
+                    and not line.workshop_spare_line_id
+                ).mapped("product_uom_qty")
+            )
+
+        pool = quote_qty
+        for line, net in nets:
+            covered = min(pool, net)
+            pool -= covered
+            extra = net - covered
+            note = self._upsert_spare_sale_line(so, line, extra)
+            if note:
+                notes.append(note)
+        return notes
+
+    def _reduce_quote_lines(self, quote_lines, target_qty):
+        current = sum(quote_lines.mapped("product_uom_qty"))
+        if float_compare(current, target_qty, precision_digits=2) <= 0:
+            return False
+        reduce_by = current - target_qty
+        changed = False
+        for line in reversed(quote_lines):
+            if float_compare(reduce_by, 0.0, precision_digits=2) <= 0:
+                break
+            invoiced = line.qty_invoiced or 0.0
+            reducible = max(line.product_uom_qty - invoiced, 0.0)
+            cut = min(reducible, reduce_by)
+            if float_compare(cut, 0.0, precision_digits=2) <= 0:
+                continue
+            new_qty = line.product_uom_qty - cut
+            if float_compare(new_qty, 0.0, precision_digits=2) <= 0 and float_compare(invoiced, 0.0, precision_digits=2) <= 0:
+                line.unlink()
+            else:
+                line.write({"product_uom_qty": new_qty})
+            reduce_by -= cut
+            changed = True
+        return changed
+
+    def _upsert_spare_sale_line(self, so, spare_line, qty):
+        linked = so.order_line.filtered(
+            lambda line: line.workshop_spare_line_id == spare_line
+        )[:1]
+        if float_compare(qty, 0.0, precision_digits=2) <= 0:
+            if linked and float_compare(linked.qty_invoiced or 0.0, 0.0, precision_digits=2) <= 0:
+                linked.unlink()
+            elif linked and float_compare(linked.product_uom_qty, linked.qty_invoiced, precision_digits=2) > 0:
+                linked.write({"product_uom_qty": linked.qty_invoiced})
+            return False
+
+        quote = so.order_line.filtered(
+            lambda line: not line.display_type
+            and line.product_id == spare_line.product_id
+            and not line.workshop_spare_line_id
+        )[:1]
+        price = quote.price_unit if quote else (spare_line.unit_price or spare_line.product_id.list_price)
+        name = _("%(product)s (issued %(request)s)") % {
+            "product": spare_line.product_id.display_name,
+            "request": spare_line.spare_request_id.name,
+        }
+        vals = {
+            "name": name,
+            "product_uom_qty": qty,
+            "price_unit": price,
+            "workshop_coverage": "billable",
+            "discount": 0.0,
+        }
+        if linked:
+            vals["product_uom_qty"] = max(qty, linked.qty_invoiced or 0.0)
+            linked.write(vals)
+            return _("%(product)s on %(order)s updated to %(qty)s.") % {
+                "product": spare_line.product_id.display_name,
+                "order": so.display_name,
+                "qty": vals["product_uom_qty"],
+            }
+        self._inventory_env()["sale.order.line"].create({
+            **vals,
+            "order_id": so.id,
+            "product_id": spare_line.product_id.id,
+            "product_uom_id": spare_line.product_uom_id.id,
+            "workshop_spare_line_id": spare_line.id,
+        })
+        return _("%(product)s quantity %(qty)s added to %(order)s for invoicing.") % {
+            "product": spare_line.product_id.display_name,
+            "qty": qty,
+            "order": so.display_name,
+        }
+
     def _get_issue_picking_type(self):
         self.ensure_one()
-        picking_type = self.env["stock.picking.type"].search([
+        PickingType = self._inventory_env()["stock.picking.type"]
+        picking_type = PickingType.search([
             ("code", "=", "internal"),
             ("company_id", "=", self.company_id.id),
         ], limit=1)
         if not picking_type:
-            picking_type = self.env["stock.picking.type"].search([
+            picking_type = PickingType.search([
                 ("code", "=", "outgoing"),
                 ("company_id", "=", self.company_id.id),
             ], limit=1)
@@ -542,6 +797,8 @@ class WorkshopSpareRequest(models.Model):
         self.ensure_one()
         if self.picking_id:
             return self.picking_id
+        if not self._stocked_lines():
+            return self.env["stock.picking"]
 
         picking_type = self._get_issue_picking_type()
         if not picking_type:
@@ -550,17 +807,17 @@ class WorkshopSpareRequest(models.Model):
         location_src = picking_type.default_location_src_id
         location_dest = picking_type.default_location_dest_id
         if not location_src:
-            location_src = self.env["stock.location"].search([
+            location_src = self._inventory_env()["stock.location"].search([
                 ("usage", "=", "internal"),
                 ("company_id", "in", [self.company_id.id, False]),
             ], limit=1)
         if not location_dest:
-            location_dest = self.env["stock.location"].search([
+            location_dest = self._inventory_env()["stock.location"].search([
                 ("usage", "=", "production"),
                 ("company_id", "in", [self.company_id.id, False]),
             ], limit=1) or location_src
 
-        picking = self.env["stock.picking"].create({
+        picking = self._inventory_env()["stock.picking"].create({
             "picking_type_id": picking_type.id,
             "location_id": location_src.id,
             "location_dest_id": location_dest.id,
@@ -569,9 +826,9 @@ class WorkshopSpareRequest(models.Model):
             "company_id": self.company_id.id,
         })
 
-        for line in self.line_ids:
-            cost = line.product_id.standard_price or line.unit_price
-            self.env["stock.move"].create({
+        for line in self._stocked_lines():
+            cost = line.product_id.sudo().standard_price or line.unit_price
+            self._inventory_env()["stock.move"].create({
                 "product_id": line.product_id.id,
                 "product_uom_qty": line.qty_requested,
                 "product_uom": line.product_uom_id.id,
@@ -588,12 +845,13 @@ class WorkshopSpareRequest(models.Model):
 
     def _create_return_picking(self, lines):
         self.ensure_one()
-        if not self.picking_id:
+        issued = self.sudo().picking_id
+        if not issued:
             raise UserError(_("No original issue picking to return against."))
-        src = self.picking_id.location_dest_id
-        dest = self.picking_id.location_id
+        src = issued.location_dest_id
+        dest = issued.location_id
         picking_type = self._get_issue_picking_type()
-        picking = self.env["stock.picking"].create({
+        picking = self._inventory_env()["stock.picking"].create({
             "picking_type_id": picking_type.id,
             "location_id": src.id,
             "location_dest_id": dest.id,
@@ -605,7 +863,7 @@ class WorkshopSpareRequest(models.Model):
             qty = line.qty_issued - line.qty_returned
             if qty <= 0:
                 continue
-            self.env["stock.move"].create({
+            self._inventory_env()["stock.move"].create({
                 "product_id": line.product_id.id,
                 "product_uom_qty": qty,
                 "product_uom": line.product_uom_id.id,
@@ -619,28 +877,26 @@ class WorkshopSpareRequest(models.Model):
     def _create_purchase_requisition(self):
         """Create RFQ for shortage quantities."""
         self.ensure_one()
-        short_lines = self.line_ids.filtered(
-            lambda l: float_compare(l.qty_available, l.qty_requested, precision_digits=2) < 0
-        )
+        short_lines = self._short_stocked_lines()
         if not short_lines:
             return False
 
         # Prefer product seller; otherwise placeholder vendor
         partner = False
         for line in short_lines:
-            seller = line.product_id.seller_ids[:1]
+            seller = line.product_id.sudo().seller_ids[:1]
             if seller:
                 partner = seller.partner_id
                 break
         if not partner:
-            partner = self.env["res.partner"].search([("supplier_rank", ">", 0)], limit=1)
+            partner = self._inventory_env()["res.partner"].search([("supplier_rank", ">", 0)], limit=1)
         if not partner:
-            partner = self.env["res.partner"].create({
+            partner = self._inventory_env()["res.partner"].create({
                 "name": _("Workshop Parts Supplier"),
                 "supplier_rank": 1,
             })
 
-        po = self.env["purchase.order"].create({
+        po = self._inventory_env()["purchase.order"].create({
             "partner_id": partner.id,
             "origin": f"{self.name} / {self.job_order_id.name}",
             "job_order_id": self.job_order_id.id,
@@ -650,13 +906,13 @@ class WorkshopSpareRequest(models.Model):
             qty = line.qty_requested - max(line.qty_available, 0.0)
             if qty <= 0:
                 continue
-            self.env["purchase.order.line"].create({
+            self._inventory_env()["purchase.order.line"].create({
                 "order_id": po.id,
                 "product_id": line.product_id.id,
                 "name": line.product_id.display_name,
                 "product_qty": qty,
                 "product_uom_id": line.product_uom_id.id,
-                "price_unit": line.product_id.standard_price or line.unit_price,
+                "price_unit": line.product_id.sudo().standard_price or line.unit_price,
                 "date_planned": fields.Datetime.now(),
             })
         return po
@@ -679,6 +935,15 @@ class WorkshopSpareRequestLine(models.Model):
         string="Product / Spare Part",
         required=True,
         domain="[('type', '=', 'consu')]",
+    )
+    is_storable = fields.Boolean(
+        related="product_id.is_storable",
+        string="Tracked in Inventory",
+        store=True,
+    )
+    request_type = fields.Selection(
+        related="spare_request_id.request_type",
+        store=True,
     )
     qty_requested = fields.Float(
         string="Requested Qty",
@@ -747,7 +1012,7 @@ class WorkshopSpareRequestLine(models.Model):
     def _compute_qty_available(self):
         for line in self:
             if line.product_id:
-                line.qty_available = line.product_id.with_company(
+                line.qty_available = line.product_id.sudo().with_company(
                     line.spare_request_id.company_id
                 ).qty_available
             else:
@@ -756,7 +1021,7 @@ class WorkshopSpareRequestLine(models.Model):
     def _refresh_availability(self):
         for line in self:
             if line.product_id:
-                line.qty_available = line.product_id.with_company(
+                line.qty_available = line.product_id.sudo().with_company(
                     line.spare_request_id.company_id
                 ).qty_available
 
@@ -786,6 +1051,21 @@ class WorkshopSpareRequestLine(models.Model):
             if line.spare_request_id.state in ("draft", "submitted", "waiting_purchase", "store_approved"):
                 net_qty = line.qty_requested
             line.cost_subtotal = net_qty * cost
+
+    @api.constrains("product_id", "spare_request_id")
+    def _check_product_matches_request_type(self):
+        for line in self:
+            product = line.product_id
+            if not product or not line.spare_request_id:
+                continue
+            if line.spare_request_id.request_type == "consumable" and product.is_storable:
+                raise UserError(_(
+                    "%s tracks inventory. Put it on a Spare Parts Request."
+                ) % product.display_name)
+            if line.spare_request_id.request_type != "consumable" and not product.is_storable:
+                raise UserError(_(
+                    "%s is a consumable. Put it on a Consumable Request."
+                ) % product.display_name)
 
     @api.onchange("product_id")
     def _onchange_product_id(self):

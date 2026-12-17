@@ -1,5 +1,7 @@
 from . import workshop_field_service_mixin
 from . import workshop_field_visit
+from . import workshop_per_diem
+from . import workshop_external_job
 from . import hr_employee
 from . import res_partner
 from . import workshop_equipment

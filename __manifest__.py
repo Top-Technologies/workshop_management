@@ -1,6 +1,6 @@
 {
     "name": "Workshop Management",
-    "version": "19.0.1.34.0",
+    "version": "19.0.1.40.0",
     "category": "Services/Manufacturing",
     "summary": "Full Workshop Lifecycle Management: Sales Order → Job Order → Work Dispatches → Timesheets → Spare Parts → Quality → Invoicing → Close",
     "description": """
@@ -22,6 +22,9 @@ Digitalizes Tana Engineering's workshop process across Mechanical, Body, Electri
 - Enterprise Documents integration (completion forms, equipment history, inspection photos)
 - Field Service: In-Shop vs Field jobs, site address, field visits with dispatch/check-in/out
 - Field charge types: travel, mileage, per diem, fuel on quotation estimate lines
+- Consumable Requests are separate from Spare Parts Requests: consumables are issued without a picking and added to the sales order
+- Field-visit per diem request (accommodation, food, transport, fuel, others) billed on the job sales order
+- External Job / Outsourcing tab creates a purchase order and a vendor bill
 - Field Service analytics: travel hours, on-site turnaround, dispatch KPIs
 - Work Dispatch kanban by department, technician workload calendar, work photos
 - Rework cause / who pays / extra hours and cost of quality
@@ -71,6 +74,7 @@ Digitalizes Tana Engineering's workshop process across Mechanical, Body, Electri
         "data/workshop_equipment_catalog_data.xml",
         "data/workshop_approval_category_data.xml",
         "data/workshop_expense_product_data.xml",
+        "data/workshop_service_product_data.xml",
         "wizard/workshop_technician_assignment_views.xml",
         "wizard/workshop_rework_wizard_views.xml",
         "wizard/workshop_spare_return_wizard_views.xml",
@@ -84,6 +88,7 @@ Digitalizes Tana Engineering's workshop process across Mechanical, Body, Electri
         "views/workshop_request_views.xml",
         "views/workshop_job_order_views.xml",
         "views/workshop_field_visit_views.xml",
+        "views/workshop_per_diem_views.xml",
         "views/workshop_work_order_views.xml",
         "views/workshop_spare_request_views.xml",
         "views/workshop_expense_views.xml",
