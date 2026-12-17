@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <record id="product_workshop_per_diem_accommodation" model="product.product">
+            <field name="name">Per Diem — Accommodation</field>
+            <field name="type">service</field>
+            <field name="list_price">0</field>
+            <field name="sale_ok">True</field>
+            <field name="purchase_ok">False</field>
+        </record>
+        <record id="product_workshop_per_diem_food" model="product.product">
+            <field name="name">Per Diem — Food</field>
+            <field name="type">service</field>
+            <field name="list_price">0</field>
+            <field name="sale_ok">True</field>
+            <field name="purchase_ok">False</field>
+        </record>
+        <record id="product_workshop_per_diem_transport" model="product.product">
+            <field name="name">Per Diem — Transport</field>
+            <field name="type">service</field>
+            <field name="list_price">0</field>
+            <field name="sale_ok">True</field>
+            <field name="purchase_ok">False</field>
+        </record>
+        <record id="product_workshop_per_diem_fuel" model="product.product">
+            <field name="name">Per Diem — Fuel</field>
+            <field name="type">service</field>
+            <field name="list_price">0</field>
+            <field name="sale_ok">True</field>
+            <field name="purchase_ok">False</field>
+        </record>
+        <record id="product_workshop_per_diem_other" model="product.product">
+            <field name="name">Per Diem — Others</field>
+            <field name="type">service</field>
+            <field name="list_price">0</field>
+            <field name="sale_ok">True</field>
+            <field name="purchase_ok">False</field>
+        </record>
+        <record id="product_workshop_external_job" model="product.product">
+            <field name="name">External Job / Outsourcing</field>
+            <field name="type">service</field>
+            <field name="list_price">0</field>
+            <field name="sale_ok">False</field>
+            <field name="purchase_ok">True</field>
+        </record>
+    </data>
+</odoo>

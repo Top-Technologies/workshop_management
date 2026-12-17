@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="workshop_consumable_usage_view_list" model="ir.ui.view">
+        <field name="name">workshop.consumable.usage.list</field>
+        <field name="model">workshop.consumable.usage</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="date"/>
+                <field name="job_order_id"/>
+                <field name="partner_id"/>
+                <field name="equipment_id"/>
+                <field name="plate_number"/>
+                <field name="product_id"/>
+                <field name="qty"/>
+                <field name="company_id" column_invisible="1"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="workshop_consumable_usage_view_form" model="ir.ui.view">
+        <field name="name">workshop.consumable.usage.form</field>
+        <field name="model">workshop.consumable.usage</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="job_order_id"/>
+                            <field name="product_id"/>
+                            <field name="qty"/>
+                            <field name="date"/>
+                        </group>
+                        <group>
+                            <field name="partner_id"/>
+                            <field name="equipment_id"/>
+                            <field name="plate_number"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="workshop_consumable_availability_view_list" model="ir.ui.view">
+        <field name="name">workshop.consumable.availability.list</field>
+        <field name="model">workshop.consumable.availability</field>
+        <field name="arch" type="xml">
+            <list create="false" edit="false" delete="false">
+                <field name="product_id"/>
+                <field name="uom_id"/>
+                <field name="qty_approved"/>
+                <field name="qty_used"/>
+                <field name="qty_available"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="workshop_consumable_availability_view_form" model="ir.ui.view">
+        <field name="name">workshop.consumable.availability.form</field>
+        <field name="model">workshop.consumable.availability</field>
+        <field name="arch" type="xml">
+            <form create="false" edit="false" delete="false">
+                <sheet>
+                    <div class="oe_title">
+                        <label for="product_id"/>
+                        <h1>
+                            <field name="product_id"/>
+                        </h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="uom_id"/>
+                            <field name="qty_approved"/>
+                            <field name="qty_used"/>
+                            <field name="qty_available"/>
+                        </group>
+                        <group>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Used On Jobs" name="usages">
+                            <field name="usage_ids" readonly="1">
+                                <list>
+                                    <field name="date"/>
+                                    <field name="job_order_id"/>
+                                    <field name="partner_id"/>
+                                    <field name="equipment_id"/>
+                                    <field name="plate_number"/>
+                                    <field name="qty"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="workshop_consumable_availability_view_search" model="ir.ui.view">
+        <field name="name">workshop.consumable.availability.search</field>
+        <field name="model">workshop.consumable.availability</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="product_id"/>
+                <filter string="Still Available" name="filter_available"
+                        domain="[('qty_available', '&gt;', 0)]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="workshop_consumable_availability_action" model="ir.actions.act_window">
+        <field name="name">Consumable Availability</field>
+        <field name="res_model">workshop.consumable.availability</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_filter_available': 1}</field>
+    </record>
+
+</odoo>

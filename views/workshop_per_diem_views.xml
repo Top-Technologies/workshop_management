@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="workshop_per_diem_view_list" model="ir.ui.view">
+        <field name="name">workshop.per.diem.request.list</field>
+        <field name="model">workshop.per.diem.request</field>
+        <field name="arch" type="xml">
+            <list string="Per Diem Requests">
+                <field name="name"/>
+                <field name="scheduled_start"/>
+                <field name="field_visit_id"/>
+                <field name="job_order_id"/>
+                <field name="partner_id"/>
+                <field name="technician_id"/>
+                <field name="amount_total"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="workshop_per_diem_view_form" model="ir.ui.view">
+        <field name="name">workshop.per.diem.request.form</field>
+        <field name="model">workshop.per.diem.request</field>
+        <field name="arch" type="xml">
+            <form string="Per Diem Request">
+                <header>
+                    <button name="action_add_to_sale_order" string="Add to Sales Order" type="object"
+                            class="btn-primary"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,billed"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" readonly="1"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="field_visit_id" readonly="1"/>
+                            <field name="job_order_id"/>
+                            <field name="partner_id"/>
+                            <field name="technician_id"/>
+                        </group>
+                        <group>
+                            <field name="scheduled_start"/>
+                            <field name="amount_total"/>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <field name="line_ids">
+                        <list editable="bottom" create="false" delete="false">
+                            <field name="charge_type" readonly="1"/>
+                            <field name="description"/>
+                            <field name="amount"/>
+                            <field name="currency_id" column_invisible="1"/>
+                        </list>
+                    </field>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="workshop_per_diem_action" model="ir.actions.act_window">
+        <field name="name">Per Diem Requests</field>
+        <field name="res_model">workshop.per.diem.request</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+</odoo>
