@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="workshop_spare_return_wizard_view_form" model="ir.ui.view">
+        <field name="name">workshop.spare.return.wizard.form</field>
+        <field name="model">workshop.spare.return.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Flag Parts for Return">
+                <field name="return_mode" invisible="1"/>
+                <group>
+                    <field name="spare_request_id" readonly="1"/>
+                    <field name="job_order_id" readonly="1"/>
+                </group>
+                <p class="text-muted" invisible="return_mode == 'unused'">
+                    Flag unused leftovers, parts that do not fit, or defective / damaged items.
+                    Store will restock, scrap, or return them to the vendor, and can issue a replacement.
+                </p>
+                <p class="text-muted" invisible="return_mode != 'unused'">
+                    Confirm the unused quantities to return to stock. Lower a quantity if only part of the line is leftover, then confirm. Discard leaves the issued parts on the job.
+                </p>
+                <field name="line_ids">
+                    <list editable="bottom" create="false" delete="false">
+                        <field name="spare_line_id" column_invisible="1"/>
+                        <field name="product_id"/>
+                        <field name="qty_remaining"/>
+                        <field name="qty"/>
+                        <field name="reason" readonly="parent.return_mode == 'unused'"/>
+                        <field name="request_replacement" readonly="parent.return_mode == 'unused'"/>
+                        <field name="notes"/>
+                    </list>
+                </field>
+                <footer>
+                    <button name="action_confirm_unused" string="Confirm Return" type="object"
+                            class="btn-primary" invisible="return_mode != 'unused'"/>
+                    <button name="action_flag" string="Flag for Store" type="object"
+                            class="btn-primary" invisible="return_mode == 'unused'"/>
+                    <button string="Discard" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

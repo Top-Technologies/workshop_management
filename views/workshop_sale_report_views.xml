@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="workshop_sale_report_view_list" model="ir.ui.view">
+        <field name="name">sale.order.line.workshop.report.list</field>
+        <field name="model">sale.order.line</field>
+        <field name="arch" type="xml">
+            <list string="Direct and Workshop Sales" create="false" edit="false" delete="false">
+                <field name="order_id"/>
+                <field name="order_partner_id"/>
+                <field name="workshop_sale_channel" widget="badge"/>
+                <field name="workshop_brand"/>
+                <field name="product_id"/>
+                <field name="workshop_job_description" string="Job Description"/>
+                <field name="name" optional="hide"/>
+                <field name="product_uom_qty" string="Quantity" sum="Quantity"/>
+                <field name="price_unit" string="Unit Price"/>
+                <field name="price_subtotal" string="Total Sales" sum="Total Sales"/>
+                <field name="workshop_unit_cost" string="Unit Cost"/>
+                <field name="workshop_cost_total" string="Total Cost" sum="Total Cost"/>
+                <field name="workshop_profit" string="Profit" sum="Profit"/>
+                <field name="qty_delivered" string="Delivered" sum="Delivered"/>
+                <field name="qty_invoiced" string="Invoiced Qty" sum="Invoiced"/>
+                <field name="invoice_status" widget="badge"/>
+                <field name="state" widget="badge"/>
+                <field name="currency_id" column_invisible="1"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="workshop_sale_report_view_search" model="ir.ui.view">
+        <field name="name">sale.order.line.workshop.report.search</field>
+        <field name="model">sale.order.line</field>
+        <field name="arch" type="xml">
+            <search string="Direct and Workshop Sales">
+                <field name="order_id"/>
+                <field name="order_partner_id"/>
+                <field name="product_id"/>
+                <field name="workshop_brand"/>
+                <filter string="Direct Sales" name="filter_direct" domain="[('workshop_sale_channel', '=', 'direct')]"/>
+                <filter string="Workshop Sales" name="filter_workshop" domain="[('workshop_sale_channel', '=', 'workshop')]"/>
+                <separator/>
+                <filter string="Fully Invoiced" name="filter_invoiced" domain="[('invoice_status', '=', 'invoiced')]"/>
+                <filter string="To Invoice" name="filter_to_invoice" domain="[('invoice_status', '=', 'to invoice')]"/>
+                <filter string="Delivered" name="filter_delivered" domain="[('qty_delivered', '&gt;', 0)]"/>
+                <filter string="Not Delivered" name="filter_not_delivered" domain="[('qty_delivered', '=', 0)]"/>
+                <group>
+                    <filter string="Sales Channel" name="group_channel" context="{'group_by': 'workshop_sale_channel'}"/>
+                    <filter string="Brand" name="group_brand" context="{'group_by': 'workshop_brand'}"/>
+                    <filter string="Product" name="group_product" context="{'group_by': 'product_id'}"/>
+                    <filter string="Customer" name="group_customer" context="{'group_by': 'order_partner_id'}"/>
+                    <filter string="Invoice Status" name="group_invoice" context="{'group_by': 'invoice_status'}"/>
+                    <filter string="Order Status" name="group_state" context="{'group_by': 'state'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="workshop_sale_report_view_pivot" model="ir.ui.view">
+        <field name="name">sale.order.line.workshop.report.pivot</field>
+        <field name="model">sale.order.line</field>
+        <field name="arch" type="xml">
+            <pivot string="Direct and Workshop Sales">
+                <field name="workshop_sale_channel" type="row"/>
+                <field name="workshop_brand" type="row"/>
+                <field name="product_uom_qty" type="measure"/>
+                <field name="price_subtotal" type="measure"/>
+                <field name="workshop_cost_total" type="measure"/>
+                <field name="workshop_profit" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="workshop_sale_report_action" model="ir.actions.act_window">
+        <field name="name">Direct and Workshop Sales</field>
+        <field name="res_model">sale.order.line</field>
+        <field name="view_mode">list,pivot</field>
+        <field name="domain">[('display_type', '=', False)]</field>
+        <field name="search_view_id" ref="workshop_sale_report_view_search"/>
+        <field name="context">{'search_default_group_channel': 1, 'search_default_group_brand': 1}</field>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode': 'list', 'view_id': ref('workshop_sale_report_view_list')}),
+            (0, 0, {'view_mode': 'pivot', 'view_id': ref('workshop_sale_report_view_pivot')})]"/>
+    </record>
+
+    <menuitem id="menu_workshop_sale_report"
+              name="Direct and Workshop Sales"
+              parent="sale.menu_sale_report"
+              action="workshop_sale_report_action"
+              sequence="45"
+              groups="sales_team.group_sale_manager"/>
+
+</odoo>

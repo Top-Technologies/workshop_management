@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="action_report_workshop_equipment_registration" model="ir.actions.report">
+        <field name="name">Vehicle Registration</field>
+        <field name="model">workshop.equipment</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">workshop_management.report_equipment_registration</field>
+        <field name="report_file">workshop_management.report_equipment_registration</field>
+        <field name="print_report_name">'Vehicle Registration - %s' % (object.display_name)</field>
+        <field name="binding_model_id" ref="model_workshop_equipment"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_equipment_registration">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="doc">
+                <t t-call="web.external_layout">
+                    <div class="page">
+                        <h2>Vehicle Registration</h2>
+                        <table class="table table-sm table-bordered mt-3">
+                            <tr>
+                                <td><strong>Equipment / Vehicle</strong></td>
+                                <td><span t-field="doc.name"/></td>
+                            </tr>
+                            <tr>
+                                <td><strong>Owner / Customer</strong></td>
+                                <td><span t-field="doc.partner_id"/></td>
+                            </tr>
+                            <tr>
+                                <td><strong>Type</strong></td>
+                                <td><span t-field="doc.equipment_type"/></td>
+                            </tr>
+                            <tr>
+                                <td><strong>Make / Brand</strong></td>
+                                <td><span t-field="doc.make"/></td>
+                            </tr>
+                            <tr>
+                                <td><strong>Model</strong></td>
+                                <td><span t-field="doc.model"/></td>
+                            </tr>
+                            <tr>
+                                <td><strong>Plate Number</strong></td>
+                                <td><span t-field="doc.plate_number"/></td>
+                            </tr>
+                            <tr>
+                                <td><strong>Chassis No.</strong></td>
+                                <td><span t-field="doc.chassis_number"/></td>
+                            </tr>
+                            <tr>
+                                <td><strong>Serial / Identification</strong></td>
+                                <td><span t-field="doc.serial_number"/></td>
+                            </tr>
+                            <tr>
+                                <td><strong>Town</strong></td>
+                                <td><span t-field="doc.town"/></td>
+                            </tr>
+                            <tr>
+                                <td><strong>Telephone</strong></td>
+                                <td><span t-field="doc.phone"/></td>
+                            </tr>
+                            <tr>
+                                <td><strong>Arrival Date</strong></td>
+                                <td><span t-field="doc.arrival_date"/></td>
+                            </tr>
+                            <tr>
+                                <td><strong>Mileage on Arrival</strong></td>
+                                <td><span t-field="doc.mileage_on_arrival"/></td>
+                            </tr>
+                            <tr>
+                                <td><strong>Workshop Status</strong></td>
+                                <td><span t-field="doc.workshop_status"/></td>
+                            </tr>
+                            <tr>
+                                <td><strong>Warranty Status</strong></td>
+                                <td><span t-field="doc.warranty_status"/></td>
+                            </tr>
+                        </table>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+
+</odoo>
