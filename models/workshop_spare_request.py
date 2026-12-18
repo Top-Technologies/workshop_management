@@ -94,8 +94,9 @@ class WorkshopSpareRequest(models.Model):
         selection=[
             ("draft", "Draft"),
             ("submitted", "Submitted"),
+            ("manager_approved", "Manager Approved"),
             ("waiting_purchase", "Waiting Purchase"),
-            ("store_approved", "Approved"),
+            ("store_approved", "Store Approved"),
             ("issued", "Issued"),
             ("return_flagged", "Return Flagged"),
             ("partially_returned", "Partially Returned"),
@@ -235,19 +236,25 @@ class WorkshopSpareRequest(models.Model):
             ):
                 rec.job_order_id.write({"state": "waiting_parts"})
 
-            notify_users = rec._workshop_store_notify_users()[:20]
             if rec.request_type == "consumable":
+                notify_users = rec._workshop_store_notify_users()[:20]
                 summary = _("Approve consumable request %s") % rec.name
                 body = _(
                     "Consumable request <b>%s</b> was submitted. "
                     "Set the approved quantity and approve it for use on job orders."
                 ) % rec.name
             else:
+                notify_users = rec._requester_manager_users()[:20]
                 summary = _("Approve spare request %s") % rec.name
+                manager = rec._requester_manager_employee()
                 body = _(
-                    "Spare part request <b>%(req)s</b> was submitted for Job Order "
-                    "<b>%(job)s</b>. Please review and approve in Store."
-                ) % {"req": rec.name, "job": rec.job_order_id.display_name}
+                    "Spare part request <b>%(req)s</b> for Job Order <b>%(job)s</b> "
+                    "is waiting for approval by %(manager)s, the requester's manager."
+                ) % {
+                    "req": rec.name,
+                    "job": rec.job_order_id.display_name,
+                    "manager": manager.name if manager else _("the requester's manager"),
+                }
 
             partner_ids = []
             for user in notify_users:
@@ -268,16 +275,94 @@ class WorkshopSpareRequest(models.Model):
                     message_type="notification",
                 )
             else:
-                rec.message_post(
-                    body=_(
-                        "Spare part request submitted, but no Store / Inventory users "
-                        "are configured to receive the alert. Assign users to the "
-                        "Workshop Store / Inventory group."
-                    ),
+                rec.message_post(body=body)
+
+    def _requester_employee(self):
+        self.ensure_one()
+        if not self.requested_by:
+            return self.env["hr.employee"]
+        return self.env["hr.employee"].search(
+            [("user_id", "=", self.requested_by.id)], limit=1
+        )
+
+    def _requester_manager_employee(self):
+        self.ensure_one()
+        return self._requester_employee().parent_id
+
+    def _requester_manager_users(self):
+        self.ensure_one()
+        manager = self._requester_manager_employee()
+        return manager.user_id if manager and manager.user_id else self.env["res.users"]
+
+    def _store_manager_employee(self):
+        department = self.env["hr.department"].search(
+            [("name", "ilike", "store")], limit=1
+        )
+        if not department:
+            department = self.env["hr.department"].search(
+                [("name", "ilike", "inventory")], limit=1
+            )
+        return department.manager_id if department else self.env["hr.employee"]
+
+    def _store_manager_users(self):
+        manager = self._store_manager_employee()
+        return manager.user_id if manager and manager.user_id else self.env["res.users"]
+
+    def _check_requester_manager(self):
+        self.ensure_one()
+        if self.env.user.has_group("workshop_management.group_workshop_manager"):
+            return
+        manager = self._requester_manager_employee()
+        if not manager or not manager.user_id:
+            raise UserError(_(
+                "Set a manager with a login on %s before this spare request can be approved."
+            ) % (self._requester_employee().name or self.requested_by.name))
+        if manager.user_id != self.env.user:
+            raise UserError(_(
+                "Only %s, the requester's manager, can give the first approval."
+            ) % manager.name)
+
+    def _check_store_manager(self):
+        self.ensure_one()
+        if self.env.user.has_group("workshop_management.group_workshop_manager"):
+            return
+        manager = self._store_manager_employee()
+        if not manager or not manager.user_id:
+            raise UserError(_(
+                "Set a manager with a login on the Store department before the second approval."
+            ))
+        if manager.user_id != self.env.user:
+            raise UserError(_(
+                "Only %s, the store manager, can give the second approval."
+            ) % manager.name)
+
+    def action_manager_approve(self):
+        """First approval: the manager of the person who requested the parts."""
+        for rec in self:
+            if rec.request_type == "consumable" or rec.state != "submitted":
+                continue
+            rec._check_requester_manager()
+            rec.write({"state": "manager_approved"})
+            rec.activity_ids.action_feedback(feedback=_("Approved by the requester's manager"))
+            summary = _("Store approval for %s") % rec.name
+            body = _(
+                "Spare part request <b>%(req)s</b> was approved by the requester's manager. "
+                "%(manager)s, the store manager, must approve it before it can be issued."
+            ) % {
+                "req": rec.name,
+                "manager": rec._store_manager_employee().name or _("The store manager"),
+            }
+            for user in rec._store_manager_users()[:20]:
+                rec.activity_schedule(
+                    "mail.mail_activity_data_todo",
+                    user_id=user.id,
+                    summary=summary,
+                    note=body,
                 )
+            rec.message_post(body=body)
 
     def action_store_approve(self):
-        """Store approves tracked parts from stock, and consumables as a shared quantity."""
+        """Second approval for spare parts, or the only approval for consumables."""
         for rec in self:
             if rec.request_type == "consumable":
                 if not rec.line_ids:
@@ -295,6 +380,11 @@ class WorkshopSpareRequest(models.Model):
                 ))
                 rec.activity_ids.action_feedback(feedback=_("Processed by store"))
                 continue
+            if rec.state != "manager_approved":
+                raise UserError(_(
+                    "The requester's manager must approve %s before the store manager can approve it."
+                ) % rec.name)
+            rec._check_store_manager()
             rec.line_ids._refresh_availability()
             if rec._short_stocked_lines():
                 po = rec._create_purchase_requisition()
@@ -650,7 +740,7 @@ class WorkshopSpareRequest(models.Model):
                 continue
             pending = jo.spare_request_ids.filtered(
                 lambda s: s.request_type != "consumable" and s.state in (
-                    "submitted", "store_approved", "waiting_purchase", "return_flagged"
+                    "submitted", "manager_approved", "store_approved", "waiting_purchase", "return_flagged"
                 )
             )
             if not pending:
@@ -1128,7 +1218,9 @@ class WorkshopSpareRequestLine(models.Model):
             cost = line.unit_cost or (line.product_id.standard_price if line.product_id else 0.0)
             net_qty = max(line.qty_issued - line.qty_returned, 0.0)
             # Before issue, estimate on requested qty for approval thresholds
-            if line.spare_request_id.state in ("draft", "submitted", "waiting_purchase", "store_approved"):
+            if line.spare_request_id.state in (
+                "draft", "submitted", "manager_approved", "waiting_purchase", "store_approved"
+            ):
                 net_qty = line.qty_requested
             line.cost_subtotal = net_qty * cost
 

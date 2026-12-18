@@ -288,6 +288,7 @@ class WorkshopRequest(models.Model):
         so_vals = {
             "partner_id": self.partner_id.id,
             "workshop_request_id": self.id,
+            "workshop_sale_channel": "workshop",
             "origin": self.name,
             "company_id": self.company_id.id,
         }
@@ -300,9 +301,19 @@ class WorkshopRequest(models.Model):
                 agreement = False
 
         order_lines = []
-        for line in self.line_ids:
+        current_type = object()
+        sequence = 10
+        for line in self.line_ids.sorted(key=lambda item: (item.line_type or "", item.id)):
             if not line.product_id:
                 continue
+            if line.line_type != current_type:
+                current_type = line.line_type
+                order_lines.append((0, 0, {
+                    "display_type": "line_section",
+                    "name": dict(SERVICE_TYPES).get(line.line_type, line.line_type or _("Other")),
+                    "sequence": sequence,
+                }))
+                sequence += 1
             price_unit = line.price_unit
             discount = 0.0
             coverage = "billable"
@@ -319,9 +330,15 @@ class WorkshopRequest(models.Model):
                     price_unit = billing["price_unit"]
                     discount = billing["discount"]
 
+            description = (
+                line.task_id.name
+                or line.name
+                or line.product_id.display_name
+            )
             order_lines.append((0, 0, {
+                "sequence": sequence,
                 "product_id": line.product_id.id,
-                "name": line.name or line.product_id.display_name,
+                "name": description,
                 "product_uom_qty": line.quantity,
                 "price_unit": price_unit,
                 "discount": discount,
@@ -329,6 +346,7 @@ class WorkshopRequest(models.Model):
                 "workshop_coverage": coverage,
                 "workshop_request_line_id": line.id,
             }))
+            sequence += 1
         if order_lines:
             so.write({"order_line": order_lines})
         so.action_apply_workshop_billing_rules()
@@ -385,7 +403,7 @@ class WorkshopRequestLine(models.Model):
     name = fields.Char(string="Job Description")
     line_type = fields.Selection(
         selection=SERVICE_TYPES,
-        string="Service Type",
+        string="Section",
         required=True,
     )
     is_warranty_covered = fields.Boolean(
@@ -442,7 +460,8 @@ class WorkshopRequestLine(models.Model):
     @api.onchange("product_id")
     def _onchange_product_id(self):
         if self.product_id:
-            self.name = self.product_id.display_name
+            if not self.task_id:
+                self.name = self.product_id.display_name
             self.price_unit = self.product_id.list_price
 
     @api.onchange("task_id")
@@ -450,7 +469,7 @@ class WorkshopRequestLine(models.Model):
         if self.task_id:
             self.quantity = self.task_id.standard_hours
             self.name = self.task_id.name
-            # Do not overwrite Service Type — the user chooses CE, CV, IN, or PU.
+            # Do not overwrite Section — the user chooses CE, CV, IN, or PU.
         self._onchange_line_type_warranty_default()
 
     @api.onchange("line_type", "task_id", "request_id", "request_id.equipment_id")

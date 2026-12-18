@@ -101,9 +101,10 @@
                     <button name="action_store_approve" string="Approve" type="object"
                             class="btn-success" invisible="request_type != 'consumable' or state != 'submitted'"
                             groups="workshop_management.group_workshop_store"/>
-                    <button name="action_store_approve" string="Store Approve / Check Stock" type="object"
-                            class="btn-success" invisible="request_type == 'consumable' or state != 'submitted'"
-                            groups="workshop_management.group_workshop_store"/>
+                    <button name="action_manager_approve" string="Approve 1 — Requester's Manager" type="object"
+                            class="btn-success" invisible="request_type == 'consumable' or state != 'submitted'"/>
+                    <button name="action_store_approve" string="Approve 2 — Store Manager" type="object"
+                            class="btn-success" invisible="request_type == 'consumable' or state != 'manager_approved'"/>
                     <button name="action_confirm_after_purchase" string="Confirm After Purchase" type="object"
                             class="btn-success" invisible="state != 'waiting_purchase'"
                             groups="workshop_management.group_workshop_store"/>
@@ -119,7 +120,7 @@
                             invisible="request_type == 'consumable' or state not in ['issued', 'return_flagged', 'partially_returned']"
                             groups="workshop_management.group_workshop_store"/>
                     <button name="action_reject" string="Reject" type="object" class="btn-danger"
-                            invisible="request_type == 'consumable' or state not in ['submitted', 'store_approved', 'waiting_purchase']"
+                            invisible="request_type == 'consumable' or state not in ['submitted', 'manager_approved', 'store_approved', 'waiting_purchase']"
                             groups="workshop_management.group_workshop_store"/>
                     <button name="action_reject" string="Reject" type="object" class="btn-danger"
                             invisible="request_type != 'consumable' or state not in ['submitted', 'store_approved']"
@@ -128,7 +129,7 @@
                            statusbar_visible="draft,submitted,store_approved"
                            invisible="request_type != 'consumable'"/>
                     <field name="state" widget="statusbar"
-                           statusbar_visible="draft,submitted,waiting_purchase,store_approved,issued,return_flagged,partially_returned"
+                           statusbar_visible="draft,submitted,manager_approved,store_approved,issued"
                            invisible="request_type == 'consumable'"/>
                 </header>
                 <sheet>

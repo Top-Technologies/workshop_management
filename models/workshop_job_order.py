@@ -267,10 +267,16 @@ class WorkshopJobOrder(models.Model):
     )
 
     workshop_client_class = fields.Selection(
-        related="partner_id.workshop_client_class",
-        string="Workshop Client Class",
-        store=True,
-        readonly=True,
+        selection=[
+            ("standard", "Cash"),
+            ("credit", "Credit"),
+        ],
+        string="Cash / Credit",
+        default="standard",
+        required=True,
+        tracking=True,
+        copy=False,
+        help="Cash jobs stay until the invoice is paid. Credit jobs may be released with payment still pending. This setting belongs to the job, not the customer.",
     )
     vehicle_released = fields.Boolean(
         string="Vehicle Released",
@@ -601,7 +607,7 @@ class WorkshopJobOrder(models.Model):
         uninvoiced = self._workshop_has_uninvoiced_billable()
         posted = self._workshop_posted_customer_invoices()
         nothing_due = not unpaid and not uninvoiced
-        is_credit = self.partner_id.workshop_client_class == "credit"
+        is_credit = self.workshop_client_class == "credit"
         gate_on = self.company_id.workshop_financial_gate
 
         if nothing_due:
@@ -665,7 +671,6 @@ class WorkshopJobOrder(models.Model):
         "sale_order_id.order_line.qty_invoiced",
         "sale_order_id.order_line.discount",
         "sale_order_id.order_line.workshop_coverage",
-        "partner_id.workshop_client_class",
     )
     def _compute_release_gate_ui(self):
         for rec in self:
@@ -867,6 +872,13 @@ class WorkshopJobOrder(models.Model):
                 vals["name"] = self.env["ir.sequence"].next_by_code(
                     "workshop.job.order"
                 ) or "New"
+            if not vals.get("workshop_client_class"):
+                partner = self.env["res.partner"].browse(vals.get("partner_id"))
+                if not partner and vals.get("request_id"):
+                    partner = self.env["workshop.request"].browse(vals["request_id"]).partner_id
+                vals["workshop_client_class"] = (
+                    partner.workshop_client_class if partner else "standard"
+                ) or "standard"
             if vals.get("request_id"):
                 request = self.env["workshop.request"].browse(vals["request_id"])
                 if "service_location_type" not in vals:
@@ -919,7 +931,7 @@ class WorkshopJobOrder(models.Model):
         for rec in self:
             pending = rec.spare_request_ids.filtered(
                 lambda s: s.request_type != "consumable" and s.state in (
-                    "submitted", "store_approved", "waiting_purchase", "return_flagged"
+                    "submitted", "manager_approved", "store_approved", "waiting_purchase", "return_flagged"
                 )
             )
             if pending:
@@ -959,7 +971,7 @@ class WorkshopJobOrder(models.Model):
 
             open_spares = rec.spare_request_ids.filtered(
                 lambda s: s.request_type != "consumable" and s.state in (
-                    "draft", "submitted", "store_approved", "waiting_purchase", "return_flagged"
+                    "draft", "submitted", "manager_approved", "store_approved", "waiting_purchase", "return_flagged"
                 )
             )
             if open_spares:
@@ -976,6 +988,22 @@ class WorkshopJobOrder(models.Model):
             rec._archive_completion_form()
             rec.write({"state": "closed"})
             rec._issue_service_warranties()
+
+    def action_convert_to_credit(self):
+        """Turn this cash job into a credit job. Other jobs for the customer stay unchanged."""
+        for rec in self:
+            if rec.vehicle_released:
+                raise UserError(_("Job %s is already released and cannot change between cash and credit.") % rec.display_name)
+            rec.workshop_client_class = "credit"
+            rec.message_post(body=_("This job was converted from cash to credit."))
+
+    def action_convert_to_cash(self):
+        """Turn this credit job into a cash job. Other jobs for the customer stay unchanged."""
+        for rec in self:
+            if rec.vehicle_released:
+                raise UserError(_("Job %s is already released and cannot change between cash and credit.") % rec.display_name)
+            rec.workshop_client_class = "standard"
+            rec.message_post(body=_("This job was converted from credit to cash."))
 
     def action_release_vehicle(self):
         """Hand the vehicle back under the two-way financial gate."""

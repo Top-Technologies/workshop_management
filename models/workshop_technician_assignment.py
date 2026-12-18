@@ -22,8 +22,8 @@ class WorkshopTechnicianAssignment(models.TransientModel):
     default_technician_id = fields.Many2one(
         comodel_name="hr.employee",
         string="Default Technician",
-        domain="[('job_id.name', 'ilike', 'technician')]",
-        help="Employee whose job position is Technician. Applied to pack lines that have no technician yet.",
+        domain="[('department_id.name', 'ilike', 'automotive')]",
+        help="Employee in the Automotive department. A login user is not required.",
     )
     line_ids = fields.One2many(
         comodel_name="workshop.technician.assignment.line",
@@ -183,7 +183,7 @@ class WorkshopTechnicianAssignmentLine(models.TransientModel):
     technician_id = fields.Many2one(
         comodel_name="hr.employee",
         string="Technician",
-        domain="[('job_id.name', 'ilike', 'technician')]",
+        domain="[('department_id.name', 'ilike', 'automotive')]",
     )
     planned_hours = fields.Float(string="Standard Hours", default=1.0, required=True)
     planned_start = fields.Datetime(string="Planned Start")

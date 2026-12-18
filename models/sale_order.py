@@ -6,6 +6,18 @@ class SaleOrder(models.Model):
 
     _inherit = "sale.order"
 
+    workshop_sale_channel = fields.Selection(
+        selection=[
+            ("direct", "Direct Sales"),
+            ("workshop", "Workshop Sales"),
+        ],
+        string="Sales Channel",
+        default="direct",
+        required=True,
+        tracking=True,
+        copy=True,
+        help="Workshop Sales are quotations created from a customer request. All other orders are Direct Sales.",
+    )
     workshop_request_id = fields.Many2one(
         comodel_name="workshop.request",
         string="Customer Request",
@@ -203,6 +215,11 @@ class SaleOrderLine(models.Model):
         index=True,
         copy=False,
     )
+    workshop_job_description = fields.Char(
+        string="Job Description",
+        compute="_compute_workshop_job_description",
+        store=True,
+    )
     workshop_coverage = fields.Selection(
         selection=[
             ("billable", "Billable"),
@@ -237,6 +254,35 @@ class SaleOrderLine(models.Model):
         index=True,
         help="Set when this sales line was added or updated from an issued spare request.",
     )
+    workshop_sale_channel = fields.Selection(
+        related="order_id.workshop_sale_channel",
+        store=True,
+    )
+    workshop_brand = fields.Char(
+        string="Brand",
+        related="product_id.product_tmpl_id.x_studio_brand",
+        store=True,
+        index=True,
+    )
+    workshop_unit_cost = fields.Float(
+        string="Unit Cost",
+        compute="_compute_workshop_profit",
+        store=True,
+        digits="Product Price",
+    )
+    workshop_cost_total = fields.Monetary(
+        string="Total Cost",
+        compute="_compute_workshop_profit",
+        store=True,
+        currency_field="currency_id",
+    )
+    workshop_profit = fields.Monetary(
+        string="Profit",
+        compute="_compute_workshop_profit",
+        store=True,
+        currency_field="currency_id",
+        help="Sales total minus the product cost for the ordered quantity.",
+    )
     workshop_consumable_usage_id = fields.Many2one(
         comodel_name="workshop.consumable.usage",
         string="Consumable Usage",
@@ -245,6 +291,43 @@ class SaleOrderLine(models.Model):
         index=True,
         help="Set when this sales line was added from a consumable used on the job.",
     )
+
+    @api.depends(
+        "display_type",
+        "product_id",
+        "product_uom_qty",
+        "price_subtotal",
+        "order_id.company_id",
+    )
+    def _compute_workshop_profit(self):
+        for line in self:
+            if line.display_type or not line.product_id:
+                line.workshop_unit_cost = 0.0
+                line.workshop_cost_total = 0.0
+                line.workshop_profit = 0.0
+                continue
+            company = line.company_id or line.order_id.company_id or self.env.company
+            cost = line.product_id.sudo().with_company(company).standard_price or 0.0
+            line.workshop_unit_cost = cost
+            line.workshop_cost_total = cost * (line.product_uom_qty or 0.0)
+            line.workshop_profit = (line.price_subtotal or 0.0) - line.workshop_cost_total
+
+    @api.depends(
+        "display_type",
+        "workshop_request_line_id.task_id.name",
+        "workshop_request_line_id.name",
+    )
+    def _compute_workshop_job_description(self):
+        for line in self:
+            request_line = line.workshop_request_line_id
+            if line.display_type or not request_line:
+                line.workshop_job_description = False
+                continue
+            line.workshop_job_description = (
+                (request_line.task_id.name if request_line.task_id else False)
+                or request_line.name
+                or False
+            )
 
     @api.onchange("workshop_coverage")
     def _onchange_workshop_coverage(self):

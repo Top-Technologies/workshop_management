@@ -74,14 +74,15 @@ class WorkshopWorkOrder(models.Model):
         string="Assigned Technician",
         tracking=True,
         index=True,
-        domain="[('job_id.name', 'ilike', 'technician')]",
+        domain="[('department_id.name', 'ilike', 'automotive')]",
+        help="Employees in the Automotive department. A login user is not required.",
     )
     assistant_technician_id = fields.Many2one(
         comodel_name="hr.employee",
         string="Assistant Technician",
         tracking=True,
         index=True,
-        domain="[('job_id.name', 'ilike', 'technician'), ('id', '!=', technician_id)]",
+        domain="[('department_id.name', 'ilike', 'automotive'), ('id', '!=', technician_id)]",
     )
     user_id = fields.Many2one(
         comodel_name="res.users",
@@ -433,10 +434,10 @@ class WorkshopWorkOrder(models.Model):
             ):
                 if not employee:
                     continue
-                job_name = (employee.job_id.name or "").lower()
-                if "technician" not in job_name:
+                department_name = (employee.department_id.name or "").lower()
+                if "automotive" not in department_name:
                     raise UserError(_(
-                        "%(who)s %(name)s must be an employee whose job position is Technician."
+                        "%(who)s %(name)s must belong to the Automotive department."
                     ) % {"who": label, "name": employee.name})
             if (
                 wo.technician_id
@@ -620,7 +621,7 @@ class WorkshopWorkOrder(models.Model):
         if self.timer_start:
             raise UserError(_("Timer is already running on %s. Stop it first.") % self.name)
         if not self.technician_id and not self.user_id:
-            raise UserError(_("Assign a technician (or user) before starting the timer."))
+            raise UserError(_("Assign a technician before starting the timer."))
         previous_reason = dict(TIMER_PAUSE_REASONS).get(self.timer_pause_reason)
         self.write({
             "timer_start": fields.Datetime.now(),

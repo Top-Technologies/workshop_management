@@ -15,6 +15,7 @@
         <field name="inherit_id" ref="sale.view_order_form"/>
         <field name="arch" type="xml">
             <xpath expr="//field[@name='partner_id']" position="after">
+                <field name="workshop_sale_channel" widget="radio"/>
                 <field name="workshop_request_id" readonly="1" invisible="workshop_request_id == False"/>
                 <field name="is_warranty_order" invisible="workshop_request_id == False"/>
                 <field name="is_agreement_order" invisible="workshop_request_id == False"/>
@@ -24,6 +25,9 @@
                         invisible="job_order_id == False" string="Job Order">
                     <field name="job_order_id" invisible="1"/>
                 </button>
+            </xpath>
+            <xpath expr="//field[@name='order_line']//list//field[@name='product_template_id']" position="after">
+                <field name="workshop_job_description" optional="show" readonly="1"/>
             </xpath>
             <xpath expr="//field[@name='order_line']//list//field[@name='price_unit']" position="after">
                 <field name="workshop_coverage" optional="show"/>

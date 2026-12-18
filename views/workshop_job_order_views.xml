@@ -184,6 +184,14 @@
                     <button name="action_close" string="Close Job Order" type="object" class="btn-success"
                             invisible="state != 'completed'"
                             groups="workshop_management.group_workshop_supervisor"/>
+                    <button name="action_convert_to_credit" string="Convert to Credit" type="object"
+                            class="btn-secondary"
+                            invisible="workshop_client_class == 'credit' or vehicle_released"
+                            groups="workshop_management.group_workshop_supervisor"/>
+                    <button name="action_convert_to_cash" string="Convert to Cash" type="object"
+                            class="btn-secondary"
+                            invisible="workshop_client_class != 'credit' or vehicle_released"
+                            groups="workshop_management.group_workshop_supervisor"/>
                     <button name="action_release_vehicle" string="Release Vehicle" type="object"
                             class="btn-primary" invisible="state != 'closed' or vehicle_released"
                             groups="workshop_management.group_workshop_supervisor"

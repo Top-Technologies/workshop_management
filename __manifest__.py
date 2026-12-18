@@ -1,6 +1,6 @@
 {
     "name": "Workshop Management",
-    "version": "19.0.1.48.0",
+    "version": "19.0.1.51.0",
     "category": "Services/Manufacturing",
     "summary": "Full Workshop Lifecycle Management: Sales Order → Job Order → Work Dispatches → Timesheets → Spare Parts → Quality → Invoicing → Close",
     "description": """
@@ -97,6 +97,7 @@ Digitalizes Tana Engineering's workshop process across Mechanical, Body, Electri
         "views/workshop_quality_inspection_views.xml",
         "views/workshop_approval_rule_views.xml",
         "views/sale_order_views.xml",
+        "views/workshop_sale_report_views.xml",
         "views/workshop_dashboard_views.xml",
         "views/workshop_labor_rate_views.xml",
         "views/res_config_settings_views.xml",
